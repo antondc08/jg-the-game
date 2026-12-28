@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>JG THE GAME</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
 <style>
@@ -20,7 +20,7 @@
 <body>
 <main>
   <h1>JG THE GAME</h1>
-  <form id="f" hidden><input id="c" type="password" autocomplete="current-password" aria-label="Clave" placeholder="Clave" required><button id="b">Entrar</button></form>
+  <form id="f" hidden><input id="c" type="password" autocomplete="current-password" aria-label="Clave" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Clave" required><button id="b">Entrar</button></form>
   <p id="t">Abriendo…</p>
   <p id="e" role="alert"></p>
 </main>
@@ -32,7 +32,7 @@ const derivar = async clave => { const b = await crypto.subtle.importKey('raw', 
 let ind; const vale = async k => { ind ||= await (await fetch('./indice.bin', { cache: 'no-cache' })).arrayBuffer(); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ind.slice(0, 12) }, k, ind.slice(12)); return true; } catch (e) { return false; } };
 const pedir = aviso => { $('f').hidden = false; $('b').disabled = false; $('t').textContent = 'Pide la clave a quien te pasó el enlace.'; $('e').textContent = aviso || ''; $('c').focus(); };
 async function entrar(k) {
-  $('f').hidden = true; $('e').textContent = ''; $('t').textContent = 'Preparando el juego. La primera vez tarda más, porque se descarga.';
+  $('f').hidden = true; $('e').textContent = ''; $('t').textContent = matchMedia('(pointer:coarse)').matches ? 'Preparando el juego. La primera vez se descarga entero: mejor con wifi. Se juega en horizontal.' : 'Preparando el juego. La primera vez tarda más, porque se descarga.';
   await llave(k); const r = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }); await navigator.serviceWorker.ready;
   await new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; r.active.postMessage('olvida', [c.port2]); setTimeout(ok, 3000); });
   location.replace('./juego/' + q);
@@ -42,8 +42,7 @@ $('f').onsubmit = e => { e.preventDefault(); probar($('c').value).catch(fallo); 
 const fallo = e => { console.error(e); $('t').textContent = ''; $('e').textContent = 'No se ha podido abrir. Revisa la conexión y recarga la página.'; };
 (async () => {
   const h = decodeURIComponent(location.hash.slice(1)); if (h) history.replaceState(null, '', location.pathname + q);   // la clave no se queda en la barra ni en el historial
-  if (!('serviceWorker' in navigator) || !window.indexedDB || !window.DecompressionStream || !crypto.subtle) { $('t').textContent = ''; $('e').textContent = 'Este navegador no puede abrir el juego. Usa Chrome o Edge al día, y no en ventana de incógnito.'; return; }
-  if (matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches) { $('t').textContent = 'Este juego necesita teclado y ratón. Ábrelo en un ordenador.'; return; }
+  if (!('serviceWorker' in navigator) || !window.indexedDB || !window.DecompressionStream || !crypto.subtle) { $('t').textContent = ''; $('e').textContent = 'Este navegador no puede abrir el juego. Usa Chrome, Edge o Safari al día, y no en ventana de incógnito.'; return; }
   if (h) return probar(h); const k = await llave().catch(() => null); if (k && await vale(k)) return entrar(k); pedir();
 })().catch(fallo);
 </script>
