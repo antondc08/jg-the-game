@@ -1,7 +1,7 @@
 // Service worker de la version web: el juego esta publicado cifrado (carpeta d) y aqui se descifra al vuelo con la clave que puso el jugador.
 // Todo lo que cuelga de ./juego/ sale de aqui; en el servidor esa carpeta no existe. Los archivos se guardan en el navegador: solo se bajan una vez.
 const RAIZ = new URL('./', self.location).pathname, J = RAIZ + 'juego/', CACHE = 'jg-datos';
-let indice = null, llave = null;
+let indice = null, llave = null, mano = null;   // mano: la clave que da la pagina de entrada directamente
 const db = () => new Promise((ok, no) => { const r = indexedDB.open('jg-web', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const leerLlave = async () => { const d = await db(); return new Promise((ok, no) => { const r = d.transaction('k').objectStore('k').get('llave'); r.onsuccess = () => { d.close(); ok(r.result || null); }; r.onerror = () => no(r.error); }); };
 const abrir = async (k, buf) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
@@ -9,7 +9,7 @@ const bajar = async (url, intentos = 3) => { for (let i = 1; ; i++) try { const 
 
 async function cargarIndice(nuevo) {
   if (indice && !nuevo) return indice;
-  llave = await leerLlave(); if (!llave) return null;
+  llave = await leerLlave().catch(() => null) || mano; if (!llave) return null;
   const c = await caches.open(CACHE), u = RAIZ + 'indice.bin'; let r = null, fresco = false;
   try { r = await fetch(u, { cache: 'no-cache' }); if (r.ok) fresco = true; else r = null; } catch (e) { }
   if (!r) r = await c.match(u); if (!r) throw Error('sin indice');
@@ -27,7 +27,7 @@ async function servir(rel, nav) {
 }
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('message', e => { if (e.data === 'olvida') { indice = llave = null; } if (e.ports[0]) e.ports[0].postMessage('ok'); });
+self.addEventListener('message', e => { if (e.data === 'olvida') { indice = llave = null; } else if (e.data?.llave) mano = e.data.llave; if (e.ports[0]) e.ports[0].postMessage('ok'); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (u.origin !== location.origin || !u.pathname.startsWith(J) || e.request.method !== 'GET') return;
   e.respondWith(servir(decodeURIComponent(u.pathname.slice(J.length)), e.request.mode === 'navigate').catch(x => new Response('Error: ' + x.message, { status: 503 })));
