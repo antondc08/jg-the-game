@@ -30,8 +30,9 @@
 const $ = i => document.getElementById(i), SAL = 'l2qD2E2X6g+Q4x2gryJX5g==', VUELTAS = 1000000, q = location.search;
 const db = () => new Promise((ok, no) => { const r = indexedDB.open('jg-web', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const llave = async v => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('k', v === undefined ? 'readonly' : 'readwrite'), r = v === undefined ? t.objectStore('k').get('llave') : t.objectStore('k').put(v, 'llave'); t.oncomplete = () => { d.close(); ok(r.result); }; t.onerror = () => no(t.error); }); };
-const derivar = async clave => { const b = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(atob(SAL), c => c.charCodeAt(0)), iterations: VUELTAS }, b, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); };
-let ind; const vale = async k => { ind ||= await (await fetch('./indice.bin', { cache: 'no-cache' })).arrayBuffer(); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ind.slice(0, 12) }, k, ind.slice(12)); return true; } catch (e) { return false; } };
+const derivar = async clave => { const b = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave.trim().toLowerCase()), 'PBKDF2', false, ['deriveBits']); return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(atob(SAL), c => c.charCodeAt(0)), iterations: VUELTAS }, b, 256); };   // en bytes: Safari no siempre deja usar una CryptoKey en el service worker
+const importar = v => (v instanceof CryptoKey ? v : crypto.subtle.importKey('raw', v, { name: 'AES-GCM' }, false, ['decrypt']));
+let ind; const vale = async k => { ind ||= await (await fetch('./indice.bin', { cache: 'no-cache' })).arrayBuffer(); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ind.slice(0, 12) }, await importar(k), ind.slice(12)); return true; } catch (e) { return false; } };
 const pedir = aviso => { $('f').hidden = false; $('b').disabled = false; $('t').textContent = 'Pide la clave a quien te pasó el enlace.'; $('e').textContent = aviso || ''; $('c').focus(); };
 const vueltas = n => { try { if (n !== undefined) sessionStorage.setItem('jg.vueltas', JSON.stringify([n, Date.now()])); const [a, t] = JSON.parse(sessionStorage.getItem('jg.vueltas')) || [0, 0]; return Date.now() - t < 60000 ? a : 0; } catch (e) { return 0; } };
 const espera = ms => new Promise(r => setTimeout(r, ms));
@@ -39,15 +40,18 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 async function responde() {
   if (!navigator.serviceWorker.controller) await Promise.race([new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true })), espera(4000)]);
   if (!navigator.serviceWorker.controller) return '';   // recarga forzada: la pagina no pasa por el, pero el salto si
-  for (let i = 0; ; i++) { let m; try { const r = await fetch('./juego/index.html', { cache: 'no-store' }), s = r.ok && !r.redirected ? await r.text() : ''; if (/id="loadb"/.test(s)) return ''; m = r.redirected ? 'sin clave' : r.ok ? 'vacío' : 'error ' + r.status; } catch (e) { m = 'sin conexión'; } if (i === 2) return m; await espera(700); }
+  for (let i = 0; ; i++) { let m; try { const r = await fetch('./juego/index.html', { cache: 'no-store' }), s = r.ok && !r.redirected ? await r.text() : ''; if (/id="loadb"/.test(s)) return ''; m = r.redirected ? 'sin clave' : r.ok ? 'vacío' : (await r.text().catch(() => '')).match(/^sin clave[^<]{0,90}/)?.[0] || 'error ' + r.status; } catch (e) { m = 'sin conexión'; } if (i === 2) return m; await espera(700); }
 }
 const parar = m => { $('t').textContent = ''; $('e').textContent = 'El juego no termina de abrirse en este navegador (' + m + '). Si has entrado desde WhatsApp o Instagram, abre el enlace en Chrome o en Safari.'; $('o').hidden = false; };
 async function entrar(k, solo) {
   $('f').hidden = true; $('e').textContent = ''; $('t').textContent = matchMedia('(pointer:coarse)').matches ? 'Preparando el juego. La primera vez se descarga entero: mejor con wifi. Se juega en horizontal.' : 'Preparando el juego. La primera vez tarda más, porque se descarga.';
-  await llave(k); const r = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }); await navigator.serviceWorker.ready;
-  await new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; r.active.postMessage('olvida', [c.port2]); setTimeout(ok, 3000); });
+  await llave(k).catch(() => { }); if (!(k instanceof CryptoKey)) await caches.open('jg-llave').then(c => c.put('./_llave', new Response(k))).catch(() => { });
+  const r = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }); await navigator.serviceWorker.ready;
+  await Promise.race([r.update().catch(() => { }), espera(6000)]); const w = r.installing || r.waiting; if (w) await Promise.race([new Promise(ok => { const f = () => /activated|redundant/.test(w.state) && ok(); w.addEventListener('statechange', f); f(); }), espera(8000)]);   // nunca hablar con la version anterior
+  const olvida = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data); r.active.postMessage('olvida', [c.port2]); setTimeout(ok, 3000); });
+  if ((await olvida())?.v !== 2 && !(k instanceof CryptoKey)) { await llave(await importar(k)).catch(() => { }); await olvida(); }   // si no se pudo actualizar y sigue la version anterior, solo entiende la clave como CryptoKey
   try { r.active.postMessage({ llave: k }); } catch (e) { }   // y se le da en mano, por si en este navegador no puede leerla de donde se guarda
-  const m = await responde(), n = solo ? vueltas() : 0; if (m) return parar(m); if (n >= 2) return parar('vuelve al principio'); vueltas(n + 1);
+  const m = await responde(), n = solo ? vueltas() : 0; if (/^sin clave/.test(m) && k instanceof CryptoKey) return pedir('En este navegador hay que poner la clave una vez más.'); if (m) return parar(m); if (n >= 2) return parar('vuelve al principio'); vueltas(n + 1);
   location.replace('./juego/' + q);
 }
 const probar = async clave => { $('b').disabled = true; $('t').textContent = 'Comprobando la clave…'; $('e').textContent = ''; const k = await derivar(clave); if (await vale(k)) return entrar(k); pedir('Esa clave no es. Revisa que esté entera.'); };
