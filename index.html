@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>JG THE GAME</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<style>
+  html,body{margin:0;height:100%;background:#0b0d10;color:#e8e6dc;font-family:"Segoe UI",system-ui,sans-serif}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;box-sizing:border-box;text-align:center}
+  h1{font:700 clamp(44px,9vw,88px)/1 Impact,"Arial Black",sans-serif;letter-spacing:.06em;margin:0;color:#f2efe4}
+  form{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  input,button{font:inherit;font-size:17px;padding:11px 16px;border-radius:6px;border:1px solid #4a5157;background:#15191d;color:#fff}
+  input{width:min(300px,74vw)}button{background:#ffc94d;border-color:#ffc94d;color:#14100a;font-weight:700;cursor:pointer}button:disabled{opacity:.5}
+  p{margin:0;max-width:34em;line-height:1.5;color:#a9b1b6;min-height:1.5em}#e{color:#ff9d8a}
+  :focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <h1>JG THE GAME</h1>
+  <form id="f" hidden><input id="c" type="password" autocomplete="current-password" aria-label="Clave" placeholder="Clave" required><button id="b">Entrar</button></form>
+  <p id="t">Abriendo…</p>
+  <p id="e" role="alert"></p>
+</main>
+<script type="module">
+const $ = i => document.getElementById(i), SAL = 'l2qD2E2X6g+Q4x2gryJX5g==', VUELTAS = 1000000, q = location.search;
+const db = () => new Promise((ok, no) => { const r = indexedDB.open('jg-web', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const llave = async v => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('k', v === undefined ? 'readonly' : 'readwrite'), r = v === undefined ? t.objectStore('k').get('llave') : t.objectStore('k').put(v, 'llave'); t.oncomplete = () => { d.close(); ok(r.result); }; t.onerror = () => no(t.error); }); };
+const derivar = async clave => { const b = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(atob(SAL), c => c.charCodeAt(0)), iterations: VUELTAS }, b, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); };
+let ind; const vale = async k => { ind ||= await (await fetch('./indice.bin', { cache: 'no-cache' })).arrayBuffer(); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ind.slice(0, 12) }, k, ind.slice(12)); return true; } catch (e) { return false; } };
+const pedir = aviso => { $('f').hidden = false; $('b').disabled = false; $('t').textContent = 'Pide la clave a quien te pasó el enlace.'; $('e').textContent = aviso || ''; $('c').focus(); };
+async function entrar(k) {
+  $('f').hidden = true; $('e').textContent = ''; $('t').textContent = 'Preparando el juego. La primera vez tarda más, porque se descarga.';
+  await llave(k); const r = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }); await navigator.serviceWorker.ready;
+  await new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; r.active.postMessage('olvida', [c.port2]); setTimeout(ok, 3000); });
+  location.replace('./juego/' + q);
+}
+const probar = async clave => { $('b').disabled = true; $('t').textContent = 'Comprobando la clave…'; $('e').textContent = ''; const k = await derivar(clave); if (await vale(k)) return entrar(k); pedir('Esa clave no es. Revisa que esté entera.'); };
+$('f').onsubmit = e => { e.preventDefault(); probar($('c').value).catch(fallo); };
+const fallo = e => { console.error(e); $('t').textContent = ''; $('e').textContent = 'No se ha podido abrir. Revisa la conexión y recarga la página.'; };
+(async () => {
+  const h = decodeURIComponent(location.hash.slice(1)); if (h) history.replaceState(null, '', location.pathname + q);   // la clave no se queda en la barra ni en el historial
+  if (!('serviceWorker' in navigator) || !window.indexedDB || !window.DecompressionStream || !crypto.subtle) { $('t').textContent = ''; $('e').textContent = 'Este navegador no puede abrir el juego. Usa Chrome o Edge al día, y no en ventana de incógnito.'; return; }
+  if (matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches) { $('t').textContent = 'Este juego necesita teclado y ratón. Ábrelo en un ordenador.'; return; }
+  if (h) return probar(h); const k = await llave().catch(() => null); if (k && await vale(k)) return entrar(k); pedir();
+})().catch(fallo);
+</script>
+</body>
+</html>
